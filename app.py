@@ -1,18 +1,29 @@
-from flask import Flask, render_template, redirect, jsonify, session, url_for, request
+import hashlib
+import os
+import uuid
+
+from flask import (Flask, abort, flash, render_template, redirect, jsonify,
+                   send_from_directory, session, url_for, request)
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import config
 from google_sheets import get_sheet, append_row, get_all_rows
 from forms import AddRunnerForm
+from strava_validation import validate_submission
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'secretkey'
+app.config['SECRET_KEY'] = config.SECRET_KEY
+app.config['MAX_CONTENT_LENGTH'] = 12 * 1024 * 1024  # screenshot uploads
+
+UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "instance", "uploads")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
 # -----------------------------
 # ADMIN PIN SYSTEM
 # -----------------------------
-ADMIN_PIN = "0710"
+ADMIN_PIN = config.ADMIN_PIN
 
 def is_admin():
     return session.get("admin_logged_in", False)
@@ -51,6 +62,7 @@ def get_four_week_calendar(start_date=None):
 # -----------------------------
 RUNNERS_WS = "Runners"
 ATTENDANCE_WS = "Attendance"
+STRAVA_WS = "StravaSubmissions"
 
 def get_runners():
     rows = get_all_rows(RUNNERS_WS)
@@ -62,6 +74,8 @@ def get_runners():
 
     runners = []
     for row in data:
+        if not row or not str(row[0]).strip().isdigit():
+            continue
         if len(row) < len(headers):
             row += [""] * (len(headers) - len(row))
 
@@ -87,6 +101,8 @@ def get_attendance():
 
     attendance = []
     for row in data:
+        if not row or not str(row[0]).strip().isdigit():
+            continue
         if len(row) < len(headers):
             row += [""] * (len(headers) - len(row))
 
@@ -191,7 +207,8 @@ def index():
         next_run_ts=next_run_ts,
         weeks=weeks,
         fridays=fridays,
-        streak_leaderboard=streak_leaderboard
+        streak_leaderboard=streak_leaderboard,
+        miles_leaderboard=strava_leaderboard("week")[:5]
     )
 
 
@@ -217,6 +234,20 @@ def checking():
 # -----------------------------
 @app.route("/checkin_runner/<int:runner_id>", methods=["POST"])
 def checkin_runner(runner_id):
+    today = date.today().strftime("%Y-%m-%d")
+    already = any(a["id"] == runner_id and a["date"] == today
+                  for a in get_attendance())
+    if already:
+        flash("Already checked in today - one check-in per runner per day.")
+        return redirect(url_for("checking"))
+
+    if config.ENFORCE_CHECKIN_WINDOW:
+        now = datetime.now(ZoneInfo(config.TIMEZONE))
+        start, end = config.CHECKIN_WINDOW
+        if now.weekday() != config.RUN_WEEKDAY or not (start <= now.hour < end):
+            flash("Check-in is open Fridays 4:00-10:00pm ET.")
+            return redirect(url_for("checking"))
+
     add_attendance(runner_id)
     return redirect(url_for("rewards"))
 
@@ -396,18 +427,20 @@ REWARD_TIERS = [
 # Streak Calculator
 # -----------------------------
 def calculate_streak(runner_id, attendance):
-    dates = sorted([
-        datetime.strptime(a["date"], "%Y-%m-%d")
+    # Weekly club: a streak is consecutive Fridays (7 days apart),
+    # counting each run date once.
+    dates = sorted({
+        datetime.strptime(a["date"], "%Y-%m-%d").date()
         for a in attendance
         if a["id"] == runner_id and a["verified"].strip().lower() == "yes"
-    ])
+    })
 
     if not dates:
         return 0
 
     streak = 1
     for i in range(len(dates) - 1, 0, -1):
-        if dates[i].date() - dates[i - 1].date() == timedelta(days=1):
+        if dates[i] - dates[i - 1] == timedelta(days=7):
             streak += 1
         else:
             break
@@ -507,7 +540,195 @@ def clear_new_runner_flag():
 
 
 # -----------------------------
+# STRAVA SCREENSHOT LEADERBOARD
+# -----------------------------
+def get_submissions():
+    rows = get_all_rows(STRAVA_WS)
+    if not rows:
+        return []
+    submissions = []
+    for idx, row in enumerate(rows[1:], start=2):  # sheet row (header = 1)
+        if not row or not row[0]:
+            continue
+        row = row + [""] * (12 - len(row))
+        try:
+            miles = float(row[5])
+        except ValueError:
+            miles = 0.0
+        submissions.append({
+            "sheet_row": idx, "id": row[0],
+            "runner_id": int(row[1]) if str(row[1]).isdigit() else row[1],
+            "runner_name": row[2], "activity_date": row[3],
+            "activity_time": row[4], "miles": miles, "status": row[6],
+            "reasons": row[7], "image_hash": row[8], "image_file": row[9],
+            "uploaded_at": row[10],
+        })
+    return submissions
+
+
+def strava_leaderboard(period="week"):
+    today = date.today()
+    def in_period(sub):
+        try:
+            d = datetime.strptime(sub["activity_date"], "%Y-%m-%d").date()
+        except ValueError:
+            return False
+        if period == "all":
+            return True
+        if period == "month":
+            return (d.year, d.month) == (today.year, today.month)
+        # week = most recent run day (Friday) on/before today
+        friday = today - timedelta(days=(today.weekday() - config.RUN_WEEKDAY) % 7)
+        return d == friday
+
+    totals = {}
+    for sub in get_submissions():
+        if sub["status"] != "verified" or not in_period(sub):
+            continue
+        parts = sub["runner_name"].split()
+        display = parts[0] + (f" {parts[1][0]}." if len(parts) > 1 else "")
+        cur = totals.setdefault(sub["runner_id"],
+                                {"name": display, "miles": 0.0, "runs": 0})
+        cur["miles"] = round(cur["miles"] + sub["miles"], 2)
+        cur["runs"] += 1
+    return sorted(totals.values(), key=lambda x: x["miles"], reverse=True)
+
+
+@app.route("/leaderboard")
+def leaderboard():
+    period = request.args.get("period", "week")
+    if period not in ("week", "month", "all"):
+        period = "week"
+    return render_template("leaderboard.html", period=period,
+                           board=strava_leaderboard(period),
+                           runners=get_runners())
+
+
+@app.route("/strava/submit", methods=["POST"])
+def strava_submit():
+    runner_id = request.form.get("runner_id", type=int)
+    runner = next((r for r in get_runners() if r["id"] == runner_id), None)
+    image = request.files.get("screenshot")
+    if runner is None or image is None or not image.filename:
+        flash("Pick your name and attach your Strava screenshot.")
+        return redirect(url_for("leaderboard"))
+
+    try:
+        activity_date = datetime.strptime(
+            request.form.get("activity_date", ""), "%Y-%m-%d").date()
+    except ValueError:
+        activity_date = None
+    try:
+        hh, mm = request.form.get("activity_time", "").split(":")
+        activity_time = (int(hh), int(mm))
+    except ValueError:
+        activity_time = None
+    try:
+        miles = float(request.form.get("miles", ""))
+    except ValueError:
+        miles = None
+    ocr_text = request.form.get("ocr_text", "")
+
+    image_bytes = image.read()
+    image_hash = hashlib.sha256(image_bytes).hexdigest()
+    if any(s["image_hash"] == image_hash and s["status"] != "rejected"
+           for s in get_submissions()):
+        flash("That exact screenshot was already submitted.")
+        return redirect(url_for("leaderboard"))
+
+    status, reasons = validate_submission(
+        activity_date, activity_time, miles, ocr_text)
+
+    ext = os.path.splitext(image.filename)[1].lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".webp"):
+        ext = ".png"
+    image_file = image_hash[:16] + ext
+    with open(os.path.join(UPLOAD_DIR, image_file), "wb") as f:
+        f.write(image_bytes)
+
+    append_row(STRAVA_WS, [
+        uuid.uuid4().hex, runner["id"], runner["name"],
+        activity_date.isoformat() if activity_date else "",
+        f"{activity_time[0]:02d}:{activity_time[1]:02d}" if activity_time else "",
+        miles if miles is not None else "", status, " ".join(reasons),
+        image_hash, image_file,
+        datetime.now(ZoneInfo(config.TIMEZONE)).isoformat(),
+        ocr_text[:500],
+    ])
+
+    if status == "verified":
+        flash("Verified - your miles are on the leaderboard!")
+    elif status == "pending":
+        flash("Sent for admin review - miles count once approved. "
+              + " ".join(reasons))
+    else:
+        flash("Not counted: " + " ".join(reasons))
+    return redirect(url_for("leaderboard"))
+
+
+@app.route("/admin/strava")
+def admin_strava():
+    if not is_admin():
+        return redirect(url_for("admin_login"))
+    pending = [s for s in get_submissions() if s["status"] == "pending"]
+    recent = list(reversed(get_submissions()))[-20:]
+    return render_template("admin_strava.html", pending=pending, recent=recent)
+
+
+@app.route("/admin/strava/review", methods=["POST"])
+def admin_strava_review():
+    if not is_admin():
+        return redirect(url_for("admin_login"))
+    sheet_row = request.form.get("sheet_row", type=int)
+    approve = request.form.get("approve") == "1"
+    sheet = get_sheet(STRAVA_WS)
+    sheet.update_cell(sheet_row, 7, "verified" if approve else "rejected")
+    sheet.update_cell(sheet_row, 8,
+                      "Approved by admin." if approve else "Rejected by admin.")
+    return redirect(url_for("admin_strava"))
+
+
+@app.route("/admin/strava/image/<path:filename>")
+def admin_strava_image(filename):
+    if not is_admin():
+        abort(403)
+    return send_from_directory(UPLOAD_DIR, os.path.basename(filename))
+
+
+# -----------------------------
+# PERSONAL TRACKER
+# -----------------------------
+@app.route("/tracker/<int:runner_id>")
+def tracker(runner_id):
+    runner = next((r for r in get_runners() if r["id"] == runner_id), None)
+    if runner is None:
+        abort(404)
+    attendance = get_attendance()
+    verified_dates = {
+        a["date"] for a in attendance
+        if a["id"] == runner_id and a["verified"].strip().lower() == "yes"}
+    # Heat map: last 13 Fridays
+    today = date.today()
+    friday = today - timedelta(days=(today.weekday() - config.RUN_WEEKDAY) % 7)
+    heatmap = [{"date": (friday - timedelta(weeks=i)).isoformat(),
+                "attended": (friday - timedelta(weeks=i)).isoformat()
+                in verified_dates}
+               for i in range(12, -1, -1)]
+    total_runs = len(verified_dates)
+    earned, next_reward = get_runner_rewards(total_runs)
+    verified_miles = round(sum(
+        s["miles"] for s in get_submissions()
+        if s["runner_id"] == runner_id and s["status"] == "verified"), 2)
+    return render_template(
+        "tracker.html", runner=runner, heatmap=heatmap,
+        streak=calculate_streak(runner_id, attendance),
+        total_runs=total_runs, earned_rewards=earned,
+        next_reward=next_reward, verified_miles=verified_miles)
+
+
+# -----------------------------
 # RUN APP
 # -----------------------------
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1",
+            port=int(os.environ.get("PORT", 5000)))

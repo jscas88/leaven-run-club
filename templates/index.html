@@ -43,6 +43,25 @@
     {% endif %}
 </div>
 
+<!-- STRAVA MILES LEADERBOARD -->
+<h2 class="mb-3">🏆 Verified Strava Miles — This Friday</h2>
+{% if miles_leaderboard %}
+<ol class="list-group mb-3">
+  {% for r in miles_leaderboard %}
+  <li class="list-group-item d-flex justify-content-between">
+    <span>{{ loop.index }}. {{ r.name }}</span>
+    <strong>{{ '%.2f'|format(r.miles) }} mi</strong>
+  </li>
+  {% endfor %}
+</ol>
+{% else %}
+<p class="text-muted">No verified miles yet this Friday. Run, screenshot Strava, submit!</p>
+{% endif %}
+<div class="text-center mb-4">
+  <a href="{{ url_for('leaderboard') }}" class="btn btn-outline-success px-4 py-2">
+    Submit your Strava run</a>
+</div>
+
 <!-- 4-WEEK CALENDAR -->
 <div class="card shadow-sm mb-4">
     <div class="card-body">

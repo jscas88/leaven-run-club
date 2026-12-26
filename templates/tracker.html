@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="mb-1 text-center">{{ runner.avatar or "🏃" }} {{ runner.name }}</h1>
+<p class="text-muted text-center">Personal tracker</p>
+
+<div class="row g-3 mb-4 text-center">
+  <div class="col-4"><div class="card p-3 shadow-sm">
+    <div class="fs-3 fw-bold">{{ total_runs }}</div><small>Verified runs</small>
+  </div></div>
+  <div class="col-4"><div class="card p-3 shadow-sm">
+    <div class="fs-3 fw-bold">🔥 {{ streak }}</div><small>Week streak</small>
+  </div></div>
+  <div class="col-4"><div class="card p-3 shadow-sm">
+    <div class="fs-3 fw-bold">{{ '%.2f'|format(verified_miles) }}</div>
+    <small>Verified Strava miles</small>
+  </div></div>
+</div>
+
+<h4>Last 13 Fridays</h4>
+<div class="d-flex gap-1 mb-4" style="flex-wrap:wrap">
+  {% for d in heatmap %}
+  <span title="{{ d.date }}"
+        style="width:26px;height:26px;border-radius:5px;display:inline-block;
+               background:{{ '#198754' if d.attended else '#dee2e6' }}"></span>
+  {% endfor %}
+</div>
+
+<h4>Rewards</h4>
+{% if earned_rewards %}
+<p>Earned: {{ earned_rewards|join(', ') }}</p>
+{% endif %}
+{% if next_reward.runs_required %}
+<p>Next: {{ next_reward.name }} at {{ next_reward.runs_required }} runs
+   ({{ next_reward.remaining }} to go)</p>
+<div class="progress mb-4">
+  <div class="progress-bar bg-success" style="width:{{ next_reward.progress }}%">
+    {{ next_reward.progress }}%</div>
+</div>
+{% else %}
+<p>{{ next_reward.name }}</p>
+{% endif %}
+
+<a class="btn btn-success" href="{{ url_for('leaderboard') }}">
+  Submit a Strava run</a>
+{% endblock %}

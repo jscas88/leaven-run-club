@@ -8,6 +8,7 @@
 <div class="admin-toolbar mb-4">
     <a href="{{ url_for('admin_dashboard') }}" class="btn btn-success btn-sm">📊 Dashboard</a>
     <a href="{{ url_for('admin_verify') }}" class="btn btn-primary btn-sm">✔ Verify</a>
+    <a href="{{ url_for('admin_strava') }}" class="btn btn-warning btn-sm">🏆 Strava</a>
 
     <form method="POST" action="{{ url_for('clear_pending') }}" style="display:inline;">
         <button class="btn btn-danger btn-sm">🗑 Clear Pending</button>
