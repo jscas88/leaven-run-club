@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="mb-4 text-center">Admin Strava Review</h1>
+<div class="admin-toolbar mb-4">
+  <a href="{{ url_for('admin_dashboard') }}" class="btn btn-success btn-sm">📊 Dashboard</a>
+  <a href="{{ url_for('admin_verify') }}" class="btn btn-primary btn-sm">✔ Verify</a>
+  <a href="{{ url_for('admin_strava') }}" class="btn btn-warning btn-sm">🏆 Strava</a>
+  <a href="{{ url_for('admin_logout') }}" class="btn btn-secondary btn-sm">🚪 Logout</a>
+</div>
+
+<h4 class="fw-bold">Pending screenshots</h4>
+{% if pending %}
+  {% for s in pending %}
+  <div class="card shadow-sm mb-3"><div class="card-body">
+    <strong>{{ s.runner_name }}</strong> — {{ s.miles }} mi ·
+    {{ s.activity_date }} {{ s.activity_time }} ET<br>
+    <small class="text-muted">{{ s.reasons }}</small><br>
+    <img class="img-fluid rounded my-2" style="max-width:320px"
+         src="{{ url_for('admin_strava_image', filename=s.image_file) }}"
+         alt="Submitted Strava screenshot">
+    <form method="POST" action="{{ url_for('admin_strava_review') }}"
+          class="d-inline">
+      <input type="hidden" name="sheet_row" value="{{ s.sheet_row }}">
+      <button name="approve" value="1" class="btn btn-success btn-sm">
+        Approve — count miles</button>
+      <button name="approve" value="0" class="btn btn-danger btn-sm">
+        Reject</button>
+    </form>
+  </div></div>
+  {% endfor %}
+{% else %}
+<p class="text-muted">Nothing waiting for review.</p>
+{% endif %}
+
+<h4 class="fw-bold mt-5">Recent submissions</h4>
+<ul class="list-group">
+  {% for s in recent %}
+  <li class="list-group-item d-flex justify-content-between">
+    <span>{{ s.runner_name }} — {{ s.miles }} mi · {{ s.activity_date }}
+      {{ s.activity_time }}</span>
+    <span class="badge bg-{{ 'success' if s.status == 'verified' else
+      'warning text-dark' if s.status == 'pending' else 'danger' }}">
+      {{ s.status }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% endblock %}

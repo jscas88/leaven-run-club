@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="mb-3 text-center">🏆 Strava Miles Leaderboard</h1>
+<p class="text-muted text-center">Verified miles only. A run counts when the
+activity timestamp in your screenshot is a <strong>Friday between
+4:00–10:00pm ET</strong> and you upload within 72 hours.</p>
+
+<div class="d-flex justify-content-center gap-2 mb-4">
+  <a class="btn btn-{% if period == 'week' %}success{% else %}outline-success{% endif %}"
+     href="{{ url_for('leaderboard', period='week') }}">This Friday</a>
+  <a class="btn btn-{% if period == 'month' %}success{% else %}outline-success{% endif %}"
+     href="{{ url_for('leaderboard', period='month') }}">This month</a>
+  <a class="btn btn-{% if period == 'all' %}success{% else %}outline-success{% endif %}"
+     href="{{ url_for('leaderboard', period='all') }}">All time</a>
+</div>
+
+{% if board %}
+<ol class="list-group mb-5">
+  {% for r in board %}
+  <li class="list-group-item d-flex justify-content-between">
+    <span>{{ loop.index }}. {{ r.name }}
+      <small class="text-muted">({{ r.runs }} run{{ 's' if r.runs != 1 }})</small></span>
+    <strong>{{ '%.2f'|format(r.miles) }} mi</strong>
+  </li>
+  {% endfor %}
+</ol>
+{% else %}
+<p class="text-muted text-center mb-5">No verified miles yet for this period.</p>
+{% endif %}
+
+<div class="card shadow-sm">
+  <div class="card-body">
+    <h4 class="fw-bold">Submit your Strava run</h4>
+    <p class="text-muted">Screenshot your Strava activity so the
+      <strong>date, start time and distance</strong> are all visible. We'll read
+      it automatically — confirm the fields match your screenshot. If they
+      don't, your run goes to admin review instead of counting right away.</p>
+    <form method="POST" action="{{ url_for('strava_submit') }}"
+          enctype="multipart/form-data">
+      <label class="form-label">Your name</label>
+      <select name="runner_id" class="form-select mb-3" required>
+        <option value="">Choose…</option>
+        {% for r in runners %}
+        <option value="{{ r.id }}">{{ r.name }}</option>
+        {% endfor %}
+      </select>
+
+      <label class="form-label">Strava screenshot</label>
+      <input id="shotInput" name="screenshot" type="file" accept="image/*"
+             class="form-control mb-2" required>
+      <img id="shotPreview" class="img-fluid rounded mb-2" hidden
+           alt="Your Strava screenshot preview">
+      <p id="ocrStatus" class="text-muted"></p>
+
+      <div class="row g-2">
+        <div class="col-md-4">
+          <label class="form-label">Activity date</label>
+          <input id="actDate" name="activity_date" type="date"
+                 class="form-control" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Start time (ET)</label>
+          <input id="actTime" name="activity_time" type="time"
+                 class="form-control" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Distance (miles)</label>
+          <input id="actMiles" name="miles" type="number" step="0.01" min="0"
+                 class="form-control" required>
+        </div>
+      </div>
+      <input id="ocrText" name="ocr_text" type="hidden">
+      <button class="btn btn-success btn-lg w-100 mt-3">
+        Submit for leaderboard</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+const MONTHS = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12,
+  january:1,february:2,march:3,april:4,june:6,july:7,august:8,september:9,october:10,november:11,december:12};
+function parseShot(text) {
+  const t = text.replace(/\s+/g, " ");
+  let date = null, time = null, miles = null, m;
+  m = t.match(/(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/i);
+  if (m) date = [ +m[3], MONTHS[m[1].toLowerCase().replace(".","")], +m[2] ];
+  if (!date && (m = t.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/)))
+    date = [ +m[3], +m[1], +m[2] ];
+  m = t.match(/\b(\d{1,2}):(\d{2})\s*([ap])\.?m\.?\b/i);
+  if (m) time = [ (+m[1] % 12) + (/p/i.test(m[3]) ? 12 : 0), +m[2] ];
+  m = t.match(/(\d+(?:\.\d+)?)\s*(mi|miles?|km|kilometers?)\b/i);
+  if (m) { miles = parseFloat(m[1]); if (/^k/i.test(m[2])) miles *= 0.621371;
+           miles = Math.round(miles * 100) / 100; }
+  return {date, time, miles};
+}
+document.getElementById("shotInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const img = document.getElementById("shotPreview");
+  img.src = URL.createObjectURL(file); img.hidden = false;
+  const status = document.getElementById("ocrStatus");
+  status.textContent = "Reading your screenshot (date, time, distance)…";
+  try {
+    const { data } = await Tesseract.recognize(file, "eng");
+    document.getElementById("ocrText").value = data.text;
+    const p = parseShot(data.text);
+    const pad = (n) => String(n).padStart(2, "0");
+    if (p.date) document.getElementById("actDate").value =
+      `${p.date[0]}-${pad(p.date[1])}-${pad(p.date[2])}`;
+    if (p.time) document.getElementById("actTime").value =
+      `${pad(p.time[0])}:${pad(p.time[1])}`;
+    if (p.miles !== null) document.getElementById("actMiles").value = p.miles;
+    status.textContent = (p.date && p.time)
+      ? "Got it — confirm the date, start time and distance match your screenshot."
+      : "Couldn't clearly read a date/time. Fill them in exactly as shown; it'll go to admin review.";
+  } catch {
+    status.textContent = "Couldn't read the screenshot automatically. Fill in the fields; it'll go to admin review.";
+  }
+});
+</script>
+{% endblock %}

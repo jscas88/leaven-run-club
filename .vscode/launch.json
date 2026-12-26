@@ -1,0 +1,1 @@
+{"configurations":[{"console":"integratedTerminal","env":{"FLASK_DEBUG":"1","PORT":"5000"},"justMyCode":true,"name":"Run Club (Flask)","program":"${workspaceFolder}/app.py","request":"launch","type":"debugpy"}],"version":"0.2.0"}
