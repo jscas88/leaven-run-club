@@ -1,137 +1,140 @@
-/* ----------------------------------
-   LIGHT MODE (Original Green Theme)
----------------------------------- */
+/* Leaven Brewing Run Club — neon green/yellow on dark.
+   Matches the club shirts/banners and the hop mascot branding. */
+:root {
+    --leaven-bg: #0c1206;
+    --leaven-card: #16200c;
+    --leaven-card-2: #1d2a10;
+    --leaven-neon: #c6f542;
+    --leaven-neon-dark: #9fd41f;
+    --leaven-text: #f2f7e4;
+    --leaven-muted: #a9b98d;
+    --leaven-line: #2c3d18;
+    --bs-body-bg: var(--leaven-bg);
+    --bs-body-color: var(--leaven-text);
+    --bs-border-color: var(--leaven-line);
+    --bs-secondary-color: var(--leaven-muted);
+}
 
 body {
-    background-color: #f8f9fa;
-    color: #212529;
-    transition: background 0.3s, color 0.3s;
+    background-color: var(--leaven-bg);
+    color: var(--leaven-text);
 }
 
-.card {
-    background: #ffffff;
-    border: 1px solid #e3e3e3;
-    border-radius: 10px;
-}
+h1, h2, h3, h4, .fw-bold { color: var(--leaven-text); }
+h1 { color: var(--leaven-neon); letter-spacing: .2px; }
+.text-muted, small.text-muted { color: var(--leaven-muted) !important; }
+a { color: var(--leaven-neon); }
+a:hover { color: #dcff7a; }
 
-.btn-success {
-    background-color: #198754;
-    border-color: #198754;
+/* Navbar */
+.navbar {
+    background-color: rgba(12, 18, 6, .94) !important;
+    border-bottom: 1px solid var(--leaven-line);
+    backdrop-filter: blur(6px);
 }
+.navbar-brand { color: var(--leaven-neon) !important; }
+.navbar .nav-link { color: var(--leaven-text) !important; font-size: 1.15rem; }
+.navbar .nav-link:hover { color: var(--leaven-neon) !important; }
 
+/* Cards & lists */
+.card, .reward-box {
+    background: var(--leaven-card);
+    border: 1px solid var(--leaven-line);
+    border-radius: 16px;
+    color: var(--leaven-text);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .35) !important;
+}
 .list-group-item {
-    background: #ffffff;
-    border-color: #e3e3e3;
+    background: var(--leaven-card);
+    border-color: var(--leaven-line);
+    color: var(--leaven-text);
 }
-
-.reward-box {
-    background: #ffffff;
-    border-radius: 10px;
-    padding: 10px;
-    border: 1px solid #e3e3e3;
-}
-
-.progress-bar {
-    background-color: #198754 !important;
-}
-.runner-card {
-    border-radius: 12px;
-    overflow: hidden;
-}
-
+.runner-card { border-radius: 16px; overflow: hidden; }
 .runner-card-header {
-    background: linear-gradient(90deg, #198754, #20c997);
-    color: white;
+    background: linear-gradient(90deg, #2c4a0e, #4a6b14);
+    color: var(--leaven-text);
     padding: 10px 15px;
 }
+.runner-name { font-size: 1.2rem; font-weight: bold; }
 
-.runner-name {
-    font-size: 1.2rem;
+/* Buttons: neon pill, like the club shirts */
+.btn { border-radius: 999px; }
+.btn-success, .btn-primary {
+    background-color: var(--leaven-neon);
+    border-color: var(--leaven-neon);
+    color: #16200c;
+    font-weight: 700;
+}
+.btn-success:hover, .btn-primary:hover,
+.btn-success:focus, .btn-primary:focus {
+    background-color: #dcff7a;
+    border-color: #dcff7a;
+    color: #16200c;
+}
+.btn-outline-success, .btn-outline-primary {
+    color: var(--leaven-neon);
+    border-color: var(--leaven-neon);
+    background: transparent;
+}
+.btn-outline-success:hover, .btn-outline-primary:hover {
+    background-color: var(--leaven-neon);
+    color: #16200c;
+}
+.btn-secondary {
+    background-color: var(--leaven-card-2);
+    border-color: var(--leaven-line);
+    color: var(--leaven-muted);
+}
+.badge.bg-success { background-color: var(--leaven-neon) !important; color: #16200c; }
+.badge.bg-light { background-color: var(--leaven-card-2) !important; color: var(--leaven-neon) !important; }
+
+/* Forms */
+.form-control, .form-select {
+    background-color: var(--leaven-bg);
+    border-color: var(--leaven-line);
+    color: var(--leaven-text);
+    border-radius: 12px;
+}
+.form-control:focus, .form-select:focus {
+    background-color: var(--leaven-bg);
+    border-color: var(--leaven-neon);
+    color: var(--leaven-text);
+    box-shadow: 0 0 0 .2rem rgba(198, 245, 66, .25);
+}
+.form-label { color: var(--leaven-text); font-weight: 600; }
+
+/* Tables & calendar */
+.table { color: var(--leaven-text); --bs-table-bg: transparent; }
+.table-bordered > :not(caption) > * > * { border-color: var(--leaven-line); }
+.table-dark { --bs-table-bg: var(--leaven-card-2); --bs-table-color: var(--leaven-neon); }
+.run-highlight {
+    background-color: var(--leaven-neon) !important;
+    color: #16200c !important;
     font-weight: bold;
 }
+.bg-light { background-color: var(--leaven-card-2) !important; }
 
-.progress {
-    border-radius: 10px;
+/* Modals, alerts, progress */
+.modal-content {
+    background: var(--leaven-card);
+    color: var(--leaven-text);
+    border: 1px solid var(--leaven-line);
+    border-radius: 16px;
 }
-
-.progress-bar {
-    border-radius: 10px;
+.modal-header, .modal-footer { border-color: var(--leaven-line); }
+.alert-info {
+    background: var(--leaven-card-2);
+    border-color: var(--leaven-line);
+    color: var(--leaven-text);
+    border-radius: 12px;
 }
+.progress { background-color: var(--leaven-card-2); border-radius: 999px; }
+.progress-bar { background-color: var(--leaven-neon); color: #16200c; font-weight: 700; }
 
-/* ----------------------------------
-   DARK MODE
----------------------------------- */
-
-body.dark {
-    background-color: #0f0f0f;
-    color: #e6e6e6;
-}
-
-body.dark .card,
-body.dark .list-group-item,
-body.dark .reward-box {
-    background: #1a1a1a;
-    border-color: #333;
-}
-
-body.dark .btn-success {
-    background-color: #2ecc71;
-    border-color: #2ecc71;
-}
-
-body.dark .progress {
-    background-color: #333;
-}
-
-body.dark .progress-bar {
-    background-color: #2ecc71 !important;
-}
-
-/* Toggle Button */
-#themeToggle {
-    position: fixed;
-    top: 15px;
-    right: 15px;
-    z-index: 3005;
-    background: #198754;
-    color: white;
-    border: none;
-    padding: 8px 14px;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: background 0.3s;
-}
-
-body.dark #themeToggle {
-    background: #2ecc71;
-    color: #000;
-}
-
+/* Admin toolbar */
 .admin-toolbar {
     display: flex;
     gap: 10px;
     justify-content: center;
     flex-wrap: wrap;
-}
-
-/* Dark mode support */
-body.dark .admin-toolbar .btn-success {
-    background-color: #2ecc71;
-    border-color: #2ecc71;
-}
-
-body.dark .admin-toolbar .btn-primary {
-    background-color: #3498db;
-    border-color: #3498db;
-}
-
-body.dark .admin-toolbar .btn-danger {
-    background-color: #e74c3c;
-    border-color: #e74c3c;
-}
-
-body.dark .admin-toolbar .btn-secondary {
-    background-color: #bdc3c7;
-    border-color: #bdc3c7;
-    color: #000;
 }
