@@ -8,7 +8,7 @@
     <div class="fs-3 fw-bold">{{ total_runs }}</div><small>Verified runs</small>
   </div></div>
   <div class="col-4"><div class="card p-3 shadow-sm">
-    <div class="fs-3 fw-bold">🔥 {{ streak }}</div><small>Week streak</small>
+    <div class="fs-3 fw-bold">🔥 {{ streak }}</div><small>Week streak{% if not streak_live %} — starts when we go live{% endif %}</small>
   </div></div>
   <div class="col-4"><div class="card p-3 shadow-sm">
     <div class="fs-3 fw-bold">{{ '%.2f'|format(verified_miles) }}</div>
@@ -19,9 +19,9 @@
 <h4>Last 13 Fridays</h4>
 <div class="d-flex gap-1 mb-4" style="flex-wrap:wrap">
   {% for d in heatmap %}
-  <span title="{{ d.date }}"
+  <span title="{{ d.date }}{% if d.skipped %} (no meetup){% endif %}"
         style="width:26px;height:26px;border-radius:5px;display:inline-block;
-               background:{{ '#c6f542' if d.attended else '#223312' }}"></span>
+               background:{{ '#c6f542' if d.attended else '#3a320f' if d.skipped else '#223312' }}"></span>
   {% endfor %}
 </div>
 
