@@ -11,6 +11,7 @@ import config
 from google_sheets import get_sheet, append_row, get_all_rows
 from forms import AddRunnerForm
 from strava_validation import validate_submission
+from streaks import calculate_streak as _streak_for_dates
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = config.SECRET_KEY
@@ -39,6 +40,10 @@ def get_next_run():
     next_run = next_run.replace(hour=18, minute=30, second=0, microsecond=0)
 
     if next_run < now:
+        next_run += timedelta(days=7)
+
+    # Skip no-meetup Fridays (e.g. Christmas, New Year's Day).
+    while next_run.date() in config.NO_MEETUP_DATES:
         next_run += timedelta(days=7)
 
     return next_run
@@ -427,26 +432,16 @@ REWARD_TIERS = [
 # Streak Calculator
 # -----------------------------
 def calculate_streak(runner_id, attendance):
-    # Weekly club: a streak is consecutive Fridays (7 days apart),
-    # counting each run date once.
-    dates = sorted({
+    # Consecutive club Fridays, skipping no-meetup dates. Counting
+    # starts at config.STREAK_START_DATE (None until the club is live,
+    # so streaks are 0 before launch). See streaks.py.
+    dates = {
         datetime.strptime(a["date"], "%Y-%m-%d").date()
         for a in attendance
         if a["id"] == runner_id and a["verified"].strip().lower() == "yes"
-    })
-
-    if not dates:
-        return 0
-
-    streak = 1
-    for i in range(len(dates) - 1, 0, -1):
-        if dates[i] - dates[i - 1] == timedelta(days=7):
-            streak += 1
-        else:
-            break
-
-    return streak
-
+    }
+    return _streak_for_dates(dates, config.NO_MEETUP_DATES,
+                             config.STREAK_START_DATE)
 
 
 # -----------------------------
@@ -712,7 +707,9 @@ def tracker(runner_id):
     friday = today - timedelta(days=(today.weekday() - config.RUN_WEEKDAY) % 7)
     heatmap = [{"date": (friday - timedelta(weeks=i)).isoformat(),
                 "attended": (friday - timedelta(weeks=i)).isoformat()
-                in verified_dates}
+                in verified_dates,
+                "skipped": (friday - timedelta(weeks=i))
+                in config.NO_MEETUP_DATES}
                for i in range(12, -1, -1)]
     total_runs = len(verified_dates)
     earned, next_reward = get_runner_rewards(total_runs)
@@ -723,7 +720,8 @@ def tracker(runner_id):
         "tracker.html", runner=runner, heatmap=heatmap,
         streak=calculate_streak(runner_id, attendance),
         total_runs=total_runs, earned_rewards=earned,
-        next_reward=next_reward, verified_miles=verified_miles)
+        next_reward=next_reward, verified_miles=verified_miles,
+        streak_live=config.STREAK_START_DATE is not None)
 
 
 # -----------------------------
